@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_vehicle_list" model="ir.ui.view">
+        <field name="name">fleetflow.vehicle.list</field>
+        <field name="model">fleetflow.vehicle</field>
+        <field name="arch" type="xml">
+            <list string="Vehicles">
+                <field name="name"/>
+                <field name="license_plate"/>
+                <field name="status"/>
+            </list>
+        </field>
+    </record>
+</odoo>

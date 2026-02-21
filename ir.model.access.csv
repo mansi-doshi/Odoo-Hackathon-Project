@@ -1,0 +1,4 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_fleet_vehicle,access.fleet.vehicle,model_fleetflow_vehicle,base.group_user,1,1,1,1
+access_fleet_driver,access.fleet.driver,model_fleetflow_driver,base.group_user,1,1,1,1
+access_fleet_trip,access.fleet.trip,model_fleetflow_trip,base.group_user,1,1,1,1
