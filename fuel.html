@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FleetFlow — Fuel & Expense Logging</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<script src="shared.js"></script>
+<div class="layout">
+  <div class="main">
+    <div class="topbar">
+      <div class="topbar-title">⛽ Fuel & Expense Logging</div>
+      <div class="topbar-actions">
+        <button class="btn btn-primary" onclick="openModal('modalAddFuel')">+ Log Entry</button>
+      </div>
+    </div>
+
+    <div class="content">
+      <div id="pageAlert"></div>
+
+      <!-- Stats -->
+      <div class="stat-row" id="fuelStats"></div>
+
+      <!-- Filter -->
+      <div class="filter-bar">
+        <input class="search-box" placeholder="🔍 Search vehicle or type..." oninput="renderTable(this.value)">
+        <div class="filter-chip active" data-f="All" onclick="applyFilter(this)">All</div>
+        <div class="filter-chip" data-f="Fuel" onclick="applyFilter(this)">⛽ Fuel</div>
+        <div class="filter-chip" data-f="Toll" onclick="applyFilter(this)">🛣️ Toll</div>
+        <div class="filter-chip" data-f="Parking" onclick="applyFilter(this)">🅿️ Parking</div>
+        <div class="filter-chip" data-f="Other" onclick="applyFilter(this)">📋 Other</div>
+      </div>
+
+      <!-- Main table -->
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-header">
+          <div class="card-title">Expense Logs</div>
+          <div style="margin-left:auto;display:flex;gap:8px">
+            <button class="btn btn-secondary btn-sm" onclick="exportCSV()">⬇ Export CSV</button>
+          </div>
+        </div>
+        <div style="overflow:auto">
+          <table>
+            <thead><tr>
+              <th>Date</th><th>Vehicle</th><th>Trip</th><th>Type</th>
+              <th>Liters</th><th>km Driven</th><th>Cost (₹)</th><th>Efficiency</th><th>Actions</th>
+            </tr></thead>
+            <tbody id="fuelTable"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Per-vehicle breakdown -->
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header"><div class="card-title">Cost Per Vehicle</div></div>
+          <div class="card-body" id="vehicleBreakdown"></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><div class="card-title">Fuel Efficiency (km/L)</div></div>
+          <div class="card-body" id="efficiencyPanel"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- LOG FUEL MODAL -->
+<div class="modal-overlay" id="modalAddFuel">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('modalAddFuel')">✕</button>
+    <div class="modal-title">⛽ Log Fuel / Expense</div>
+    <div id="fuelAlert"></div>
+    <div class="form-grid form-grid-2" style="margin-bottom:20px">
+      <div class="field"><label>Vehicle *</label>
+        <select id="fVehicle"><option value="">— Select —</option></select>
+      </div>
+      <div class="field"><label>Link to Trip</label>
+        <select id="fTrip"><option value="">— None —</option></select>
+      </div>
+      <div class="field"><label>Expense Type</label>
+        <select id="fType" onchange="toggleFuelFields()">
+          <option>Fuel</option><option>Toll</option><option>Parking</option><option>Other</option>
+        </select>
+      </div>
+      <div class="field"><label>Date *</label><input type="date" id="fDate"></div>
+      <div id="fuelFields">
+        <div class="form-grid form-grid-2" style="gap:16px">
+          <div class="field"><label>Liters Filled</label><input type="number" id="fLiters" placeholder="0.0" step="0.1" min="0" oninput="calcEfficiency()"></div>
+          <div class="field"><label>km Driven</label><input type="number" id="fKm" placeholder="0" min="0" oninput="calcEfficiency()"></div>
+        </div>
+        <div id="effCalc" style="background:var(--surface2);border-radius:8px;padding:10px 14px;margin-top:10px;font-size:13px;color:var(--text2);display:none">
+          Efficiency: <strong id="effVal" style="color:var(--accent)"></strong>
+        </div>
+      </div>
+      <div class="field"><label>Total Cost (₹) *</label><input type="number" id="fCost" placeholder="0" min="0"></div>
+      <div class="field"><label>Notes</label><input id="fNotes" placeholder="Optional..."></div>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-secondary" onclick="closeModal('modalAddFuel')">Cancel</button>
+      <button class="btn btn-primary" onclick="addFuelLog()">💾 Save Log</button>
+    </div>
+  </div>
+</div>
+
+<script src="ui.js"></script>
+<script>
+  renderSidebar('fuel');
+  let fFilter = 'All';
+  let searchQ = '';
+
+  const typeIcons = { Fuel:'⛽', Toll:'🛣️', Parking:'🅿️', Other:'📋' };
+
+  function renderAll(q='') {
+    searchQ = q;
+    renderStats();
+    renderTable(q);
+    renderBreakdowns();
+  }
+
+  function renderStats() {
+    const logs = FF.state.fuelLogs;
+    const totalCost = logs.reduce((s,f)=>s+f.cost, 0);
+    const totalFuelCost = logs.filter(f=>f.type==='Fuel').reduce((s,f)=>s+f.cost, 0);
+    const totalLiters = logs.reduce((s,f)=>s+f.liters, 0);
+    const totalKm = logs.reduce((s,f)=>s+f.km, 0);
+    const avgEff = totalLiters > 0 ? (totalKm/totalLiters).toFixed(1) : '—';
+
+    const maintCost = FF.state.maintenance.reduce((s,m)=>s+m.cost, 0);
+
+    document.getElementById('fuelStats').innerHTML = `
+      <div class="stat-item"><div class="stat-val" style="color:var(--accent);font-size:22px">₹${totalCost.toLocaleString()}</div><div class="stat-lbl">Total Expenses</div></div>
+      <div class="stat-item"><div class="stat-val" style="color:var(--orange);font-size:22px">₹${totalFuelCost.toLocaleString()}</div><div class="stat-lbl">Fuel Cost</div></div>
+      <div class="stat-item"><div class="stat-val" style="color:var(--yellow);font-size:22px">₹${(totalCost+maintCost).toLocaleString()}</div><div class="stat-lbl">Total Op. Cost</div></div>
+      <div class="stat-item"><div class="stat-val" style="color:var(--green)">${totalLiters.toFixed(0)} L</div><div class="stat-lbl">Total Liters</div></div>
+      <div class="stat-item"><div class="stat-val" style="color:var(--purple)">${avgEff} km/L</div><div class="stat-lbl">Avg Efficiency</div></div>
+    `;
+  }
+
+  function renderTable(q='') {
+    const list = FF.state.fuelLogs
+      .filter(f => fFilter==='All' || f.type===fFilter)
+      .filter(f => {
+        if (!q) return true;
+        const v = FF.state.vehicles.find(v=>v.id===f.vehicleId);
+        return (v?v.name:'').toLowerCase().includes(q.toLowerCase()) || f.type.toLowerCase().includes(q.toLowerCase());
+      })
+      .sort((a,b) => b.date.localeCompare(a.date));
+
+    document.getElementById('fuelTable').innerHTML = list.length ? list.map(f => {
+      const v = FF.state.vehicles.find(v=>v.id===f.vehicleId);
+      const t = FF.state.trips.find(t=>t.id===f.tripId);
+      const eff = f.liters > 0 ? (f.km/f.liters).toFixed(1) : '—';
+      const effColor = eff !== '—' ? (parseFloat(eff) > 12 ? 'var(--green)' : parseFloat(eff) > 8 ? 'var(--yellow)' : 'var(--red)') : 'var(--text3)';
+      return `<tr>
+        <td class="td-mono">${f.date}</td>
+        <td><strong>${v?v.name:'—'}</strong></td>
+        <td class="td-mono" style="color:var(--text3)">${f.tripId||'—'}</td>
+        <td><span style="font-size:14px">${typeIcons[f.type]||'📋'}</span> ${f.type}</td>
+        <td>${f.liters>0?f.liters+' L':'—'}</td>
+        <td>${f.km>0?f.km+' km':'—'}</td>
+        <td style="font-weight:700;color:var(--orange)">₹${f.cost.toLocaleString()}</td>
+        <td style="font-weight:700;color:${effColor}">${eff !== '—' ? eff+' km/L' : '—'}</td>
+        <td><button class="btn btn-danger btn-sm" onclick="deleteLog('${f.id}')">🗑</button></td>
+      </tr>`;
+    }).join('') : `<tr><td colspan="9"><div class="empty"><div class="empty-icon">⛽</div><div class="empty-text">No expense logs found</div></div></td></tr>`;
+  }
+
+  function renderBreakdowns() {
+    // Per-vehicle cost
+    const vcosts = {};
+    FF.state.fuelLogs.forEach(f => {
+      if (!vcosts[f.vehicleId]) vcosts[f.vehicleId] = 0;
+      vcosts[f.vehicleId] += f.cost;
+    });
+    const maxC = Math.max(...Object.values(vcosts), 1);
+    document.getElementById('vehicleBreakdown').innerHTML = Object.entries(vcosts).sort((a,b)=>b[1]-a[1]).map(([vid,cost]) => {
+      const v = FF.state.vehicles.find(v=>v.id===vid);
+      return `<div style="margin-bottom:13px">
+        <div style="display:flex;justify-content:space-between;margin-bottom:5px">
+          <span style="font-size:13px;color:var(--text2)">${v?v.name:vid}</span>
+          <span style="font-weight:700;color:var(--accent)">₹${cost.toLocaleString()}</span>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-fill" style="width:${(cost/maxC)*100}%;background:var(--accent)"></div>
+        </div>
+      </div>`;
+    }).join('') || '<div style="color:var(--text3);text-align:center;padding:20px;font-size:13px">No data</div>';
+
+    // Efficiency per vehicle
+    const veff = {};
+    FF.state.fuelLogs.filter(f=>f.type==='Fuel'&&f.liters>0).forEach(f => {
+      if (!veff[f.vehicleId]) veff[f.vehicleId] = { km:0, liters:0 };
+      veff[f.vehicleId].km += f.km;
+      veff[f.vehicleId].liters += f.liters;
+    });
+    document.getElementById('efficiencyPanel').innerHTML = Object.entries(veff).map(([vid,d]) => {
+      const v = FF.state.vehicles.find(v=>v.id===vid);
+      const eff = d.liters > 0 ? (d.km/d.liters).toFixed(1) : 0;
+      const pct = Math.min((parseFloat(eff)/20)*100, 100);
+      const color = parseFloat(eff) > 12 ? 'var(--green)' : parseFloat(eff) > 8 ? 'var(--yellow)' : 'var(--red)';
+      return `<div style="margin-bottom:13px">
+        <div style="display:flex;justify-content:space-between;margin-bottom:5px">
+          <span style="font-size:13px;color:var(--text2)">${v?v.name:vid}</span>
+          <span style="font-weight:700;color:${color}">${eff} km/L</span>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-fill" style="width:${pct}%;background:${color}"></div>
+        </div>
+      </div>`;
+    }).join('') || '<div style="color:var(--text3);text-align:center;padding:20px;font-size:13px">No fuel logs</div>';
+  }
+
+  function applyFilter(el) {
+    fFilter = el.dataset.f;
+    document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+    el.classList.add('active');
+    renderTable(searchQ);
+  }
+
+  function toggleFuelFields() {
+    const type = document.getElementById('fType').value;
+    document.getElementById('fuelFields').style.display = type === 'Fuel' ? 'block' : 'none';
+  }
+
+  function calcEfficiency() {
+    const liters = parseFloat(document.getElementById('fLiters').value) || 0;
+    const km = parseFloat(document.getElementById('fKm').value) || 0;
+    const el = document.getElementById('effCalc');
+    if (liters > 0 && km > 0) {
+      el.style.display = 'block';
+      document.getElementById('effVal').textContent = (km/liters).toFixed(2) + ' km/L';
+    } else { el.style.display = 'none'; }
+  }
+
+  function populateSelects() {
+    document.getElementById('fVehicle').innerHTML = '<option value="">— Select Vehicle —</option>' +
+      FF.state.vehicles.map(v=>`<option value="${v.id}">${v.name} (${v.plate})</option>`).join('');
+    document.getElementById('fTrip').innerHTML = '<option value="">— None —</option>' +
+      FF.state.trips.map(t=>`<option value="${t.id}">${t.id}: ${t.from}→${t.to}</option>`).join('');
+    document.getElementById('fDate').value = FF.today();
+    document.getElementById('fuelFields').style.display = 'block';
+  }
+
+  function addFuelLog() {
+    const vId = document.getElementById('fVehicle').value;
+    const tripId = document.getElementById('fTrip').value;
+    const type = document.getElementById('fType').value;
+    const date = document.getElementById('fDate').value;
+    const liters = parseFloat(document.getElementById('fLiters').value) || 0;
+    const km = parseFloat(document.getElementById('fKm').value) || 0;
+    const cost = parseFloat(document.getElementById('fCost').value) || 0;
+
+    if (!vId) { showAlert('fuelAlert','⚠️ Please select a vehicle.'); return; }
+    if (!cost) { showAlert('fuelAlert','⚠️ Please enter cost.'); return; }
+
+    FF.state.fuelLogs.push({ id: FF.uid('F'), vehicleId:vId, tripId, type, date, liters, km, cost });
+    FF.save();
+    closeModal('modalAddFuel');
+    renderAll();
+    showAlert('pageAlert', `✅ ${type} log saved for ${FF.state.vehicles.find(v=>v.id===vId)?.name}.`, 'success');
+    ['fLiters','fKm','fCost','fNotes'].forEach(id => { const el = document.getElementById(id); if(el) el.value = ''; });
+  }
+
+  function deleteLog(id) {
+    if (!confirm('Delete this log entry?')) return;
+    FF.state.fuelLogs = FF.state.fuelLogs.filter(f => f.id !== id);
+    FF.save();
+    renderAll();
+    showAlert('pageAlert', '✅ Log deleted.', 'success');
+  }
+
+  function exportCSV() {
+    const rows = [['Date','Vehicle','Trip','Type','Liters','km','Cost','Efficiency']];
+    FF.state.fuelLogs.forEach(f => {
+      const v = FF.state.vehicles.find(v=>v.id===f.vehicleId);
+      const eff = f.liters > 0 ? (f.km/f.liters).toFixed(2) : '';
+      rows.push([f.date, v?v.name:f.vehicleId, f.tripId||'', f.type, f.liters, f.km, f.cost, eff]);
+    });
+    const csv = rows.map(r=>r.join(',')).join('\n');
+    const a = document.createElement('a');
+    a.href = 'data:text/csv;charset=utf-8,'+encodeURIComponent(csv);
+    a.download = 'fleetflow_expenses.csv';
+    a.click();
+  }
+
+  const origOpen = window.openModal;
+  window.openModal = function(id) {
+    if (id === 'modalAddFuel') populateSelects();
+    origOpen(id);
+  };
+
+  renderAll();
+</script>
+</body>
+</html>

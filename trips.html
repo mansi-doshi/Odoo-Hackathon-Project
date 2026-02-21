@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FleetFlow — Trip Dispatcher</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  .trip-card {
+    background:var(--surface); border:1px solid var(--border); border-radius:12px;
+    padding:18px 20px; transition:border-color .2s;
+    display:flex; flex-direction:column; gap:12px;
+  }
+  .trip-card:hover { border-color:var(--border2); }
+  .trip-card-top { display:flex; justify-content:space-between; align-items:flex-start; }
+  .trip-route { font-family:var(--font-display); font-size:20px; font-weight:700; letter-spacing:.3px; }
+  .trip-arrow { color:var(--accent); margin:0 8px; }
+  .trip-meta { display:flex; gap:16px; flex-wrap:wrap; font-size:12px; color:var(--text2); }
+  .trip-meta-item { display:flex; align-items:center; gap:4px; }
+
+  .lifecycle-bar { display:flex; align-items:center; gap:0; }
+  .lc-step { flex:1; padding:6px 8px; text-align:center; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:1px; background:var(--surface2); color:var(--text3); border:1px solid var(--border); }
+  .lc-step:first-child { border-radius:6px 0 0 6px; }
+  .lc-step:last-child { border-radius:0 6px 6px 0; }
+  .lc-step.active { background:var(--accent); color:#000; border-color:var(--accent); }
+  .lc-step.done { background:rgba(0,230,118,.15); color:var(--green); border-color:rgba(0,230,118,.3); }
+  .lc-step.cancelled { background:rgba(255,82,82,.1); color:var(--red); border-color:rgba(255,82,82,.2); }
+
+  .capacity-gauge { background:var(--surface2); border-radius:4px; height:8px; overflow:hidden; }
+  .capacity-fill { height:100%; border-radius:4px; transition:width .4s; }
+</style>
+</head>
+<body>
+<script src="shared.js"></script>
+<div class="layout">
+  <div class="main">
+    <div class="topbar">
+      <div class="topbar-title">📍 Trip Dispatcher</div>
+      <div class="topbar-actions">
+        <button class="btn btn-primary" onclick="openModal('modalAddTrip')">+ Create Trip</button>
+      </div>
+    </div>
+
+    <div class="content">
+      <div id="pageAlert"></div>
+
+      <!-- Stats -->
+      <div class="stat-row" id="tripStats"></div>
+
+      <!-- Lifecycle Legend -->
+      <div style="margin-bottom:18px">
+        <div class="lifecycle-bar">
+          <div class="lc-step done">Draft</div>
+          <div class="lc-step active">Dispatched</div>
+          <div class="lc-step">Completed</div>
+          <div class="lc-step cancelled">Cancelled</div>
+        </div>
+        <div style="font-size:11px;color:var(--text3);margin-top:6px">Trip lifecycle — create → dispatch → complete</div>
+      </div>
+
+      <!-- Tabs -->
+      <div class="tabs" id="tripTabs">
+        <div class="tab active" data-status="all" onclick="setTab(this)">All Trips</div>
+        <div class="tab" data-status="draft" onclick="setTab(this)">Draft</div>
+        <div class="tab" data-status="dispatched" onclick="setTab(this)">Dispatched</div>
+        <div class="tab" data-status="completed" onclick="setTab(this)">Completed</div>
+        <div class="tab" data-status="cancelled" onclick="setTab(this)">Cancelled</div>
+      </div>
+
+      <!-- Trips Grid -->
+      <div id="tripsGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:16px"></div>
+
+      <!-- Table fallback for completed/cancelled -->
+      <div id="tripsTableWrap" style="display:none">
+        <div class="card">
+          <table>
+            <thead><tr>
+              <th>Trip ID</th><th>Vehicle</th><th>Driver</th><th>Route</th><th>Cargo</th><th>Date</th><th>Revenue</th><th>Status</th><th>Actions</th>
+            </tr></thead>
+            <tbody id="tripsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- CREATE TRIP MODAL -->
+<div class="modal-overlay" id="modalAddTrip">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('modalAddTrip')">✕</button>
+    <div class="modal-title">📍 Create New Trip</div>
+    <div id="tripAlert"></div>
+    <div class="form-grid form-grid-2" style="margin-bottom:20px">
+      <div class="field">
+        <label>Vehicle *</label>
+        <select id="tVehicle" onchange="onVehicleChange()">
+          <option value="">— Select Available Vehicle —</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Driver *</label>
+        <select id="tDriver">
+          <option value="">— Select Available Driver —</option>
+        </select>
+      </div>
+      <div class="field"><label>Origin *</label><input id="tFrom" placeholder="e.g. Mumbai"></div>
+      <div class="field"><label>Destination *</label><input id="tTo" placeholder="e.g. Pune"></div>
+      <div class="field">
+        <label>Cargo Weight (kg) * <span id="capHint" style="color:var(--text3);text-transform:none;font-size:10px;font-weight:400"></span></label>
+        <input type="number" id="tCargo" placeholder="0" oninput="checkCapacity()">
+        <div id="cargoWarning" style="font-size:11px;color:var(--red);margin-top:3px"></div>
+      </div>
+      <div class="field"><label>Cargo Description</label><input id="tDesc" placeholder="Electronics, Textiles..."></div>
+      <div class="field"><label>Expected Revenue (₹)</label><input type="number" id="tRevenue" placeholder="0"></div>
+      <div class="field"><label>Trip Date *</label><input type="date" id="tDate"></div>
+    </div>
+
+    <!-- Capacity visual -->
+    <div id="capacityVisual" style="display:none;margin-bottom:16px">
+      <div style="display:flex;justify-content:space-between;margin-bottom:6px;font-size:12px">
+        <span style="color:var(--text2)">Capacity Usage</span>
+        <span id="capPct" style="font-weight:700"></span>
+      </div>
+      <div class="capacity-gauge">
+        <div class="capacity-fill" id="capFill"></div>
+      </div>
+    </div>
+
+    <div class="form-actions">
+      <button class="btn btn-secondary" onclick="closeModal('modalAddTrip')">Cancel</button>
+      <button class="btn btn-secondary" onclick="saveDraft()">💾 Save Draft</button>
+      <button class="btn btn-primary" onclick="dispatchTrip()">🚀 Dispatch Now</button>
+    </div>
+  </div>
+</div>
+
+<script src="ui.js"></script>
+<script>
+  renderSidebar('trips');
+  let activeTab = 'all';
+
+  function renderStats() {
+    const t = FF.state.trips;
+    document.getElementById('tripStats').innerHTML = `
+      <div class="stat-item"><div class="stat-val" style="color:var(--accent)">${t.length}</div><div class="stat-lbl">Total Trips</div></div>
+      <div class="stat-item"><div class="stat-val" style="color:var(--accent)">${t.filter(x=>x.status==='Dispatched').length}</div><div class="stat-lbl">Active</div></div>
+      <div class="stat-item"><div class="stat-val" style="color:var(--yellow)">${t.filter(x=>x.status==='Draft').length}</div><div class="stat-lbl">Draft</div></div>
+      <div class="stat-item"><div class="stat-val" style="color:var(--green)">${t.filter(x=>x.status==='Completed').length}</div><div class="stat-lbl">Completed</div></div>
+      <div class="stat-item"><div class="stat-val" style="color:var(--green)">₹${t.filter(x=>x.status==='Completed').reduce((s,x)=>s+(x.revenue||0),0).toLocaleString()}</div><div class="stat-lbl">Revenue Earned</div></div>
+    `;
+  }
+
+  function setTab(el) {
+    activeTab = el.dataset.status;
+    document.querySelectorAll('#tripTabs .tab').forEach(t => t.classList.remove('active'));
+    el.classList.add('active');
+    renderTrips();
+  }
+
+  function getFiltered() {
+    return FF.state.trips.filter(t =>
+      activeTab === 'all' || t.status.toLowerCase() === activeTab
+    );
+  }
+
+  function renderTrips() {
+    renderStats();
+    const trips = getFiltered();
+    const showGrid = ['all','draft','dispatched'].includes(activeTab);
+
+    document.getElementById('tripsGrid').style.display = showGrid ? 'grid' : 'none';
+    document.getElementById('tripsTableWrap').style.display = showGrid ? 'none' : 'block';
+
+    if (showGrid) renderTripCards(trips);
+    else renderTripTable(trips);
+  }
+
+  function getLifecycleSteps(status) {
+    const steps = ['Draft','Dispatched','Completed','Cancelled'];
+    return steps.map(s => {
+      let cls = '';
+      if (s === status) cls = status === 'Cancelled' ? 'cancelled' : 'active';
+      else if (['Completed'].includes(status) && s !== 'Cancelled') cls = 'done';
+      return `<div class="lc-step ${cls}">${s}</div>`;
+    }).join('');
+  }
+
+  function renderTripCards(trips) {
+    document.getElementById('tripsGrid').innerHTML = trips.length ? trips.map(t => {
+      const v = FF.state.vehicles.find(v => v.id === t.vehicleId);
+      const d = FF.state.drivers.find(d => d.id === t.driverId);
+      const capPct = v ? Math.round((t.cargo / v.capacity) * 100) : 0;
+      const capColor = capPct > 90 ? 'var(--red)' : capPct > 70 ? 'var(--yellow)' : 'var(--green)';
+
+      const actions = {
+        'Draft': `<button class="btn btn-primary btn-sm" onclick="changeStatus('${t.id}','Dispatched')">🚀 Dispatch</button>
+                  <button class="btn btn-danger btn-sm" onclick="changeStatus('${t.id}','Cancelled')">Cancel</button>`,
+        'Dispatched': `<button class="btn btn-success btn-sm" onclick="changeStatus('${t.id}','Completed')">✅ Complete</button>
+                       <button class="btn btn-danger btn-sm" onclick="changeStatus('${t.id}','Cancelled')">Cancel</button>`,
+        'Completed': `<span style="font-size:12px;color:var(--green)">✅ Trip closed</span>`,
+        'Cancelled': `<span style="font-size:12px;color:var(--text3)">🚫 Cancelled</span>`,
+      };
+
+      return `<div class="trip-card">
+        <div class="trip-card-top">
+          <div>
+            <div style="font-family:var(--font-mono);font-size:11px;color:var(--text3);margin-bottom:3px">${t.id} · ${t.date}</div>
+            <div class="trip-route">${t.from}<span class="trip-arrow">→</span>${t.to}</div>
+          </div>
+          ${statusPill(t.status)}
+        </div>
+        <div class="trip-meta">
+          <div class="trip-meta-item">🚛 ${v ? v.name : t.vehicleId}</div>
+          <div class="trip-meta-item">👤 ${d ? d.name : t.driverId}</div>
+          <div class="trip-meta-item">📦 ${t.cargo} kg</div>
+          ${t.desc ? `<div class="trip-meta-item">🏷 ${t.desc}</div>` : ''}
+          <div class="trip-meta-item" style="color:var(--green)">₹${(t.revenue||0).toLocaleString()}</div>
+        </div>
+        ${v ? `
+        <div>
+          <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text3);margin-bottom:4px">
+            <span>Load: ${t.cargo}/${v.capacity} kg</span>
+            <span style="color:${capColor};font-weight:700">${capPct}%</span>
+          </div>
+          <div class="capacity-gauge">
+            <div class="capacity-fill" style="width:${Math.min(capPct,100)}%;background:${capColor}"></div>
+          </div>
+        </div>` : ''}
+        <div class="lifecycle-bar">${getLifecycleSteps(t.status)}</div>
+        <div class="action-row">${actions[t.status] || ''}</div>
+      </div>`;
+    }).join('') : `<div class="empty" style="grid-column:1/-1"><div class="empty-icon">📍</div><div class="empty-text">No trips in this category</div></div>`;
+  }
+
+  function renderTripTable(trips) {
+    document.getElementById('tripsTableBody').innerHTML = trips.length ? trips.map(t => {
+      const v = FF.state.vehicles.find(v => v.id === t.vehicleId);
+      const d = FF.state.drivers.find(d => d.id === t.driverId);
+      return `<tr>
+        <td class="td-mono">${t.id}</td>
+        <td>${v ? v.name : '—'}</td>
+        <td>${d ? d.name : '—'}</td>
+        <td>${t.from} → ${t.to}</td>
+        <td>${t.cargo} kg</td>
+        <td class="td-mono">${t.date}</td>
+        <td style="color:var(--green)">₹${(t.revenue||0).toLocaleString()}</td>
+        <td>${statusPill(t.status)}</td>
+        <td></td>
+      </tr>`;
+    }).join('') : `<tr><td colspan="9"><div class="empty"><div class="empty-icon">📍</div><div class="empty-text">No trips found</div></div></td></tr>`;
+  }
+
+  function changeStatus(id, newStatus) {
+    const t = FF.state.trips.find(t => t.id === id);
+    if (!t) return;
+    const v = FF.state.vehicles.find(v => v.id === t.vehicleId);
+
+    if (newStatus === 'Dispatched') {
+      if (v && v.status !== 'Available') {
+        showAlert('pageAlert', `❌ Vehicle ${v.name} is not available (status: ${v.status}).`); return;
+      }
+      if (v) v.status = 'On Trip';
+    }
+    if (newStatus === 'Completed') {
+      if (v) v.status = 'Available';
+      const d = FF.state.drivers.find(d => d.id === t.driverId);
+      if (d) { d.completed = (d.completed||0)+1; }
+      FF.addActivity(`Trip ${id} completed`, `${t.from} → ${t.to}`, 'done');
+    }
+    if (newStatus === 'Cancelled') {
+      if (v && v.status === 'On Trip') v.status = 'Available';
+    }
+
+    t.status = newStatus;
+    FF.save();
+    renderTrips();
+    showAlert('pageAlert', `✅ Trip ${id} marked as ${newStatus}.`, 'success');
+  }
+
+  // --- Modal helpers ---
+  function populateSelects() {
+    const avVehicles = FF.state.vehicles.filter(v => v.status === 'Available');
+    const avDrivers = FF.state.drivers.filter(d => {
+      if (d.status !== 'On Duty') return false;
+      return new Date(d.expiry) > new Date();
+    });
+    document.getElementById('tVehicle').innerHTML =
+      '<option value="">— Select Available Vehicle —</option>' +
+      avVehicles.map(v => `<option value="${v.id}">${v.name} (${v.plate}) — Cap: ${v.capacity}kg</option>`).join('');
+    document.getElementById('tDriver').innerHTML =
+      '<option value="">— Select Available Driver —</option>' +
+      avDrivers.map(d => `<option value="${d.id}">${d.name} · ${d.cat}</option>`).join('');
+    document.getElementById('tDate').value = FF.today();
+    document.getElementById('tripAlert').innerHTML = '';
+  }
+
+  function onVehicleChange() {
+    const id = document.getElementById('tVehicle').value;
+    const v = FF.state.vehicles.find(v => v.id === id);
+    document.getElementById('capHint').textContent = v ? `(max: ${v.capacity} kg)` : '';
+    document.getElementById('capacityVisual').style.display = v ? 'block' : 'none';
+    checkCapacity();
+  }
+
+  function checkCapacity() {
+    const id = document.getElementById('tVehicle').value;
+    const cargo = parseFloat(document.getElementById('tCargo').value) || 0;
+    const v = FF.state.vehicles.find(v => v.id === id);
+    if (!v || !cargo) { document.getElementById('cargoWarning').textContent = ''; return; }
+    const pct = Math.min((cargo / v.capacity) * 100, 100);
+    const color = pct > 100 ? 'var(--red)' : pct > 85 ? 'var(--yellow)' : 'var(--green)';
+    document.getElementById('capFill').style.width = Math.min(pct, 100) + '%';
+    document.getElementById('capFill').style.background = color;
+    document.getElementById('capPct').textContent = pct.toFixed(0) + '% used';
+    document.getElementById('capPct').style.color = color;
+    document.getElementById('cargoWarning').textContent = cargo > v.capacity
+      ? `⚠️ Exceeds capacity by ${(cargo - v.capacity).toLocaleString()} kg!` : '';
+  }
+
+  function buildTrip() {
+    const vId = document.getElementById('tVehicle').value;
+    const dId = document.getElementById('tDriver').value;
+    const from = document.getElementById('tFrom').value.trim();
+    const to = document.getElementById('tTo').value.trim();
+    const cargo = parseFloat(document.getElementById('tCargo').value) || 0;
+    const desc = document.getElementById('tDesc').value.trim();
+    const rev = parseFloat(document.getElementById('tRevenue').value) || 0;
+    const date = document.getElementById('tDate').value;
+
+    if (!vId || !dId || !from || !to) { showAlert('tripAlert', '⚠️ Please fill all required fields.'); return null; }
+
+    const vehicle = FF.state.vehicles.find(v => v.id === vId);
+    if (cargo > vehicle.capacity) { showAlert('tripAlert', `❌ Cargo ${cargo}kg exceeds vehicle capacity ${vehicle.capacity}kg!`); return null; }
+
+    const driver = FF.state.drivers.find(d => d.id === dId);
+    if (new Date(driver.expiry) < new Date()) { showAlert('tripAlert', '❌ Driver license has expired — cannot dispatch.'); return null; }
+
+    return { id: FF.uid('T'), vehicleId: vId, driverId: dId, from, to, cargo, desc, revenue: rev, date };
+  }
+
+  function saveDraft() {
+    const trip = buildTrip(); if (!trip) return;
+    trip.status = 'Draft';
+    FF.state.trips.push(trip);
+    FF.save();
+    closeModal('modalAddTrip');
+    renderTrips();
+    showAlert('pageAlert', `✅ Trip ${trip.id} saved as Draft.`, 'success');
+  }
+
+  function dispatchTrip() {
+    const trip = buildTrip(); if (!trip) return;
+    trip.status = 'Dispatched';
+    const v = FF.state.vehicles.find(v => v.id === trip.vehicleId);
+    if (v) v.status = 'On Trip';
+    FF.state.trips.push(trip);
+    FF.save();
+    FF.addActivity(`Trip ${trip.id} dispatched`, `${trip.from} → ${trip.to}`, 'done');
+    closeModal('modalAddTrip');
+    renderTrips();
+    showAlert('pageAlert', `🚀 Trip ${trip.id} dispatched successfully!`, 'success');
+  }
+
+  const origOpen = window.openModal;
+  window.openModal = function(id) {
+    if (id === 'modalAddTrip') populateSelects();
+    origOpen(id);
+  };
+
+  renderTrips();
+</script>
+</body>
+</html>

@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FleetFlow — Analytics & Reports</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  .roi-positive { color: var(--green); font-weight: 800; }
+  .roi-negative { color: var(--red); font-weight: 800; }
+
+  .chart-legend { display:flex; gap:16px; margin-top:8px; font-size:11px; color:var(--text3); }
+  .legend-dot { width:10px; height:10px; border-radius:50%; display:inline-block; margin-right:4px; }
+
+  .metric-card {
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 16px; text-align: center;
+  }
+  .metric-val { font-family: var(--font-display); font-size: 32px; font-weight: 800; }
+  .metric-lbl { font-size: 11px; color: var(--text3); text-transform: uppercase; letter-spacing: 1.5px; margin-top: 4px; }
+
+  .report-btn {
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 16px 20px; cursor: pointer; transition: all .2s; display:flex; align-items:center; gap:12px;
+  }
+  .report-btn:hover { border-color:var(--accent); background:rgba(0,212,255,.06); }
+  .report-icon { font-size: 24px; }
+  .report-name { font-size: 14px; font-weight: 600; }
+  .report-desc { font-size: 11px; color: var(--text3); margin-top: 2px; }
+</style>
+</head>
+<body>
+<script src="shared.js"></script>
+<div class="layout">
+  <div class="main">
+    <div class="topbar">
+      <div class="topbar-title">📊 Analytics & Financial Reports</div>
+      <div class="topbar-actions">
+        <button class="btn btn-secondary btn-sm" onclick="exportAll()">⬇ Export All (CSV)</button>
+        <button class="btn btn-primary btn-sm" onclick="printReport()">🖨 Print Report</button>
+      </div>
+    </div>
+
+    <div class="content">
+      <!-- Top KPIs -->
+      <div class="kpi-grid" id="analyticsKPIs"></div>
+
+      <!-- Row 1: Charts -->
+      <div class="grid-2" style="margin-bottom:20px">
+        <div class="card">
+          <div class="card-header"><div class="card-title">Cost Breakdown Per Vehicle</div></div>
+          <div class="card-body">
+            <div class="chart-wrap" id="costChart"></div>
+            <div class="chart-legend">
+              <span><span class="legend-dot" style="background:var(--accent)"></span>Fuel</span>
+              <span><span class="legend-dot" style="background:var(--orange)"></span>Maintenance</span>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header"><div class="card-title">Trip Volume (Monthly)</div></div>
+          <div class="card-body">
+            <div class="chart-wrap" id="tripChart"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Row 2: Efficiency + Driver scores -->
+      <div class="grid-2" style="margin-bottom:20px">
+        <div class="card">
+          <div class="card-header"><div class="card-title">⛽ Fuel Efficiency (km/L)</div></div>
+          <div class="card-body" id="efficiencyList"></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><div class="card-title">👤 Driver Safety Leaderboard</div></div>
+          <div class="card-body" id="driverLeaderboard"></div>
+        </div>
+      </div>
+
+      <!-- ROI Table -->
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-header">
+          <div class="card-title">📈 Vehicle ROI Analysis</div>
+          <div style="margin-left:auto;font-size:12px;color:var(--text3)">
+            Formula: (Revenue − Op. Cost) ÷ Acquisition Cost × 100
+          </div>
+        </div>
+        <div style="overflow:auto">
+          <table>
+            <thead><tr>
+              <th>Vehicle</th><th>Acq. Cost (₹)</th><th>Revenue (₹)</th>
+              <th>Fuel Cost (₹)</th><th>Maint. Cost (₹)</th><th>Total Op. Cost (₹)</th>
+              <th>Net (₹)</th><th>ROI</th><th>Cost/km</th>
+            </tr></thead>
+            <tbody id="roiTable"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Quick Reports -->
+      <div class="card">
+        <div class="card-header"><div class="card-title">📁 Quick Export Reports</div></div>
+        <div class="card-body">
+          <div class="grid-3" style="gap:12px">
+            <div class="report-btn" onclick="exportVehicleReport()">
+              <div class="report-icon">🚛</div>
+              <div><div class="report-name">Vehicle Fleet Report</div><div class="report-desc">All vehicles, status, costs</div></div>
+            </div>
+            <div class="report-btn" onclick="exportTripReport()">
+              <div class="report-icon">📍</div>
+              <div><div class="report-name">Trip History Report</div><div class="report-desc">All trips with revenue</div></div>
+            </div>
+            <div class="report-btn" onclick="exportDriverReport()">
+              <div class="report-icon">👤</div>
+              <div><div class="report-name">Driver Safety Report</div><div class="report-desc">Scores, compliance, trips</div></div>
+            </div>
+            <div class="report-btn" onclick="exportFuelReport()">
+              <div class="report-icon">⛽</div>
+              <div><div class="report-name">Fuel & Expense Report</div><div class="report-desc">Costs and efficiency</div></div>
+            </div>
+            <div class="report-btn" onclick="exportMaintReport()">
+              <div class="report-icon">🔧</div>
+              <div><div class="report-name">Maintenance Audit</div><div class="report-desc">Service history & costs</div></div>
+            </div>
+            <div class="report-btn" onclick="exportROIReport()">
+              <div class="report-icon">📈</div>
+              <div><div class="report-name">ROI & Financial Report</div><div class="report-desc">Vehicle profitability</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="ui.js"></script>
+<script>
+  renderSidebar('analytics');
+
+  function render() {
+    const { vehicles, trips, fuelLogs, maintenance, drivers } = FF.state;
+
+    const totalFuel = fuelLogs.reduce((s,f)=>s+f.cost,0);
+    const totalMaint = maintenance.reduce((s,m)=>s+m.cost,0);
+    const totalOp = totalFuel + totalMaint;
+    const totalRevenue = trips.filter(t=>t.status==='Completed').reduce((s,t)=>s+(t.revenue||0),0);
+    const completedTrips = trips.filter(t=>t.status==='Completed').length;
+    const totalKm = fuelLogs.reduce((s,f)=>s+f.km,0);
+
+    // KPIs
+    document.getElementById('analyticsKPIs').innerHTML = `
+      <div class="kpi-card blue"><div class="kpi-label">Total Revenue</div>
+        <div class="kpi-value" style="font-size:28px">₹${totalRevenue.toLocaleString()}</div>
+        <div class="kpi-sub">Completed trips</div></div>
+      <div class="kpi-card orange"><div class="kpi-label">Total Op. Cost</div>
+        <div class="kpi-value" style="font-size:28px">₹${totalOp.toLocaleString()}</div>
+        <div class="kpi-sub">Fuel + Maintenance</div></div>
+      <div class="kpi-card green"><div class="kpi-label">Net Profit</div>
+        <div class="kpi-value" style="font-size:28px;color:${totalRevenue-totalOp>=0?'var(--green)':'var(--red)'}">
+          ₹${Math.abs(totalRevenue-totalOp).toLocaleString()}
+        </div>
+        <div class="kpi-sub">${totalRevenue-totalOp>=0?'Surplus':'Deficit'}</div></div>
+      <div class="kpi-card yellow"><div class="kpi-label">Trips Completed</div>
+        <div class="kpi-value">${completedTrips}</div>
+        <div class="kpi-sub">${totalKm.toLocaleString()} km total</div></div>
+    `;
+
+    // Cost Chart
+    const maxCost = Math.max(...vehicles.map(v => {
+      const f = fuelLogs.filter(x=>x.vehicleId===v.id).reduce((s,x)=>s+x.cost,0);
+      const m = maintenance.filter(x=>x.vehicleId===v.id).reduce((s,x)=>s+x.cost,0);
+      return f + m;
+    }), 1);
+    document.getElementById('costChart').innerHTML = vehicles.map(v => {
+      const fuel = fuelLogs.filter(f=>f.vehicleId===v.id).reduce((s,f)=>s+f.cost,0);
+      const maint = maintenance.filter(m=>m.vehicleId===v.id).reduce((s,m)=>s+m.cost,0);
+      const fh = Math.max((fuel/maxCost)*160, 2);
+      const mh = Math.max((maint/maxCost)*160, 2);
+      const shortName = v.name.split(' ')[0];
+      return `<div class="chart-bar-group">
+        <div class="chart-bar c-blue" style="height:${fh}px" title="${v.name} Fuel: ₹${fuel.toLocaleString()}"></div>
+        <div class="chart-bar c-orange" style="height:${mh}px" title="${v.name} Maint: ₹${maint.toLocaleString()}"></div>
+        <span class="bar-lbl">${shortName}</span>
+      </div>`;
+    }).join('');
+
+    // Trip Volume Chart (last 6 months simulated)
+    const months = ['Sep','Oct','Nov','Dec','Jan','Feb'];
+    const counts = [3,5,2,4,7,completedTrips];
+    const maxT = Math.max(...counts, 1);
+    document.getElementById('tripChart').innerHTML = months.map((m,i) => {
+      const h = Math.max((counts[i]/maxT)*170, 4);
+      return `<div class="chart-bar-group">
+        <div class="chart-bar c-green" style="height:${h}px" title="${m}: ${counts[i]} trips"></div>
+        <span class="bar-lbl">${m}</span>
+      </div>`;
+    }).join('');
+
+    // Efficiency
+    document.getElementById('efficiencyList').innerHTML = vehicles.map(v => {
+      const logs = fuelLogs.filter(f=>f.vehicleId===v.id&&f.liters>0);
+      const km = logs.reduce((s,f)=>s+f.km,0);
+      const ltr = logs.reduce((s,f)=>s+f.liters,0);
+      const eff = ltr > 0 ? (km/ltr).toFixed(1) : null;
+      const pct = eff ? Math.min((parseFloat(eff)/20)*100, 100) : 0;
+      const color = eff ? (parseFloat(eff)>12?'var(--green)':parseFloat(eff)>8?'var(--yellow)':'var(--red)') : 'var(--text3)';
+      return `<div style="margin-bottom:14px">
+        <div style="display:flex;justify-content:space-between;margin-bottom:5px">
+          <span style="font-size:13px;color:var(--text2)">${v.name} <span style="color:var(--text3);font-size:11px">(${v.type})</span></span>
+          <span style="font-weight:700;color:${color}">${eff ? eff+' km/L' : 'No data'}</span>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-fill" style="width:${pct}%;background:${color}"></div>
+        </div>
+      </div>`;
+    }).join('');
+
+    // Driver Leaderboard
+    const sorted = [...drivers].sort((a,b) => b.score - a.score);
+    document.getElementById('driverLeaderboard').innerHTML = sorted.map((d,i) => {
+      const medal = i===0?'🥇':i===1?'🥈':i===2?'🥉':'  ';
+      const color = d.score>=90?'var(--green)':d.score>=70?'var(--yellow)':d.score>=50?'var(--orange)':'var(--red)';
+      const rate = d.trips ? Math.round((d.completed/d.trips)*100) : 100;
+      return `<div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--border)">
+        <span style="font-size:18px;width:24px">${medal}</span>
+        <div style="flex:1">
+          <div style="font-size:13px;font-weight:600">${d.name}</div>
+          <div style="font-size:11px;color:var(--text3)">${d.trips} trips · ${rate}% completion</div>
+        </div>
+        <div style="text-align:right">
+          <div style="font-family:var(--font-display);font-size:22px;font-weight:800;color:${color}">${d.score}</div>
+          <div style="font-size:10px;color:var(--text3)">Safety Score</div>
+        </div>
+      </div>`;
+    }).join('');
+
+    // ROI Table
+    document.getElementById('roiTable').innerHTML = vehicles.map(v => {
+      const fuel = fuelLogs.filter(f=>f.vehicleId===v.id).reduce((s,f)=>s+f.cost,0);
+      const maint = maintenance.filter(m=>m.vehicleId===v.id).reduce((s,m)=>s+m.cost,0);
+      const opCost = fuel + maint;
+      const net = (v.revenue||0) - opCost;
+      const roi = v.acqCost > 0 ? ((net / v.acqCost) * 100).toFixed(1) : null;
+      const km = fuelLogs.filter(f=>f.vehicleId===v.id).reduce((s,f)=>s+f.km,0);
+      const cpk = km > 0 ? (opCost/km).toFixed(2) : '—';
+      const roiClass = roi !== null ? (parseFloat(roi) >= 0 ? 'roi-positive' : 'roi-negative') : '';
+      return `<tr>
+        <td><strong>${v.name}</strong><br><span class="td-mono" style="color:var(--text3)">${v.plate}</span></td>
+        <td class="td-mono">₹${(v.acqCost||0).toLocaleString()}</td>
+        <td class="td-mono" style="color:var(--green)">₹${(v.revenue||0).toLocaleString()}</td>
+        <td class="td-mono" style="color:var(--accent)">₹${fuel.toLocaleString()}</td>
+        <td class="td-mono" style="color:var(--orange)">₹${maint.toLocaleString()}</td>
+        <td class="td-mono" style="color:var(--yellow)">₹${opCost.toLocaleString()}</td>
+        <td class="td-mono" style="${net>=0?'color:var(--green)':'color:var(--red)'}">₹${Math.abs(net).toLocaleString()} ${net>=0?'▲':'▼'}</td>
+        <td><span class="${roiClass}">${roi !== null ? roi+'%' : '—'}</span></td>
+        <td class="td-mono" style="color:var(--text2)">${cpk !== '—' ? '₹'+cpk+'/km' : '—'}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  function toCSV(rows) { return rows.map(r => r.map(c => `"${c}"`).join(',')).join('\n'); }
+  function download(filename, csv) {
+    const a = document.createElement('a');
+    a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv);
+    a.download = filename;
+    a.click();
+  }
+
+  function exportVehicleReport() {
+    const rows = [['ID','Name','Plate','Type','Capacity (kg)','Odometer (km)','Status','Region','Acq. Cost','Revenue']];
+    FF.state.vehicles.forEach(v => rows.push([v.id,v.name,v.plate,v.type,v.capacity,v.odo,v.status,v.region||'',v.acqCost||0,v.revenue||0]));
+    download('fleetflow_vehicles.csv', toCSV(rows));
+  }
+  function exportTripReport() {
+    const rows = [['Trip ID','Vehicle','Driver','From','To','Cargo (kg)','Status','Date','Revenue']];
+    FF.state.trips.forEach(t => {
+      const v = FF.state.vehicles.find(v=>v.id===t.vehicleId);
+      const d = FF.state.drivers.find(d=>d.id===t.driverId);
+      rows.push([t.id,v?v.name:'',d?d.name:'',t.from,t.to,t.cargo,t.status,t.date,t.revenue||0]);
+    });
+    download('fleetflow_trips.csv', toCSV(rows));
+  }
+  function exportDriverReport() {
+    const rows = [['ID','Name','Phone','License','Expiry','Category','Safety Score','Status','Trips','Completed']];
+    FF.state.drivers.forEach(d => rows.push([d.id,d.name,d.phone||'',d.lic,d.expiry,d.cat,d.score,d.status,d.trips,d.completed]));
+    download('fleetflow_drivers.csv', toCSV(rows));
+  }
+  function exportFuelReport() {
+    const rows = [['ID','Date','Vehicle','Trip','Type','Liters','km','Cost','km/L']];
+    FF.state.fuelLogs.forEach(f => {
+      const v = FF.state.vehicles.find(v=>v.id===f.vehicleId);
+      const eff = f.liters > 0 ? (f.km/f.liters).toFixed(2) : '';
+      rows.push([f.id,f.date,v?v.name:'',f.tripId||'',f.type,f.liters,f.km,f.cost,eff]);
+    });
+    download('fleetflow_fuel.csv', toCSV(rows));
+  }
+  function exportMaintReport() {
+    const rows = [['ID','Date','Vehicle','Service Type','Cost','Technician','Notes','Status']];
+    FF.state.maintenance.forEach(m => {
+      const v = FF.state.vehicles.find(v=>v.id===m.vehicleId);
+      rows.push([m.id,m.date,v?v.name:'',m.type,m.cost,m.tech||'',m.notes||'',m.status]);
+    });
+    download('fleetflow_maintenance.csv', toCSV(rows));
+  }
+  function exportROIReport() {
+    const rows = [['Vehicle','Plate','Acq Cost','Revenue','Fuel Cost','Maint Cost','Op Cost','Net','ROI %','Cost/km']];
+    FF.state.vehicles.forEach(v => {
+      const fuel = FF.state.fuelLogs.filter(f=>f.vehicleId===v.id).reduce((s,f)=>s+f.cost,0);
+      const maint = FF.state.maintenance.filter(m=>m.vehicleId===v.id).reduce((s,m)=>s+m.cost,0);
+      const op = fuel+maint; const net = (v.revenue||0)-op;
+      const roi = v.acqCost > 0 ? ((net/v.acqCost)*100).toFixed(1) : '';
+      const km = FF.state.fuelLogs.filter(f=>f.vehicleId===v.id).reduce((s,f)=>s+f.km,0);
+      const cpk = km > 0 ? (op/km).toFixed(2) : '';
+      rows.push([v.name,v.plate,v.acqCost||0,v.revenue||0,fuel,maint,op,net,roi,cpk]);
+    });
+    download('fleetflow_roi.csv', toCSV(rows));
+  }
+  function exportAll() {
+    exportVehicleReport(); exportTripReport(); exportDriverReport();
+    exportFuelReport(); exportMaintReport(); exportROIReport();
+  }
+
+  function printReport() { window.print(); }
+
+  render();
+</script>
+</body>
+</html>

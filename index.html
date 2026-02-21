@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FleetFlow — Login</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  body {
+    display: flex; align-items: center; justify-content: center; min-height: 100vh;
+    background: var(--bg);
+    background-image:
+      radial-gradient(ellipse 60% 50% at 15% 60%, rgba(0,212,255,.07) 0%, transparent 60%),
+      radial-gradient(ellipse 50% 40% at 85% 20%, rgba(187,134,252,.05) 0%, transparent 55%),
+      repeating-linear-gradient(0deg, transparent, transparent 60px, rgba(37,45,56,.15) 60px, rgba(37,45,56,.15) 61px),
+      repeating-linear-gradient(90deg, transparent, transparent 60px, rgba(37,45,56,.15) 60px, rgba(37,45,56,.15) 61px);
+  }
+
+  .login-container { width: 460px; animation: slideUp .5s cubic-bezier(.34,1.56,.64,1); }
+  @keyframes slideUp { from { opacity:0; transform:translateY(30px); } to { opacity:1; transform:none; } }
+
+  .login-brand { text-align: center; margin-bottom: 32px; }
+  .login-logo { font-family: var(--font-display); font-size: 52px; font-weight: 800; letter-spacing: 6px; color: var(--accent); text-transform: uppercase; line-height: 1; }
+  .login-logo span { color: var(--text2); }
+  .login-tagline { font-size: 11px; color: var(--text3); letter-spacing: 4px; text-transform: uppercase; margin-top: 6px; }
+
+  .login-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px; padding: 36px;
+    box-shadow: 0 24px 80px rgba(0,0,0,.5), 0 0 0 1px rgba(0,212,255,.04);
+  }
+
+  .role-select { margin-bottom: 24px; }
+  .role-label { font-size: 10px; text-transform: uppercase; letter-spacing: 2px; color: var(--text3); font-weight: 600; margin-bottom: 10px; }
+  .role-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .role-btn {
+    padding: 12px 10px; border: 1px solid var(--border); border-radius: 10px;
+    text-align: center; cursor: pointer; transition: all .2s; background: var(--surface2);
+  }
+  .role-btn:hover { border-color: var(--border2); }
+  .role-btn.active { border-color: var(--accent); background: rgba(0,212,255,.08); }
+  .role-btn .r-icon { font-size: 22px; margin-bottom: 5px; }
+  .role-btn .r-name { font-size: 12px; font-weight: 700; color: var(--text); }
+  .role-btn .r-desc { font-size: 10px; color: var(--text3); margin-top: 2px; }
+  .role-btn.active .r-name { color: var(--accent); }
+
+  .divider { height: 1px; background: var(--border); margin: 22px 0; }
+
+  .login-fields { display: flex; flex-direction: column; gap: 14px; margin-bottom: 20px; }
+
+  .btn-login { width: 100%; justify-content: center; padding: 13px; font-size: 14px; letter-spacing: .5px; border-radius: 10px; }
+  .btn-login:hover { box-shadow: 0 8px 24px rgba(0,212,255,.35); }
+
+  .login-footer { text-align: center; margin-top: 18px; font-size: 12px; color: var(--text3); }
+  .forgot-link { color: var(--accent); cursor: pointer; text-decoration: none; }
+  .forgot-link:hover { text-decoration: underline; }
+
+  .demo-hint {
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px 14px; font-size: 11px; color: var(--text3); margin-top: 20px; text-align: center;
+  }
+  .demo-hint strong { color: var(--text2); }
+
+  .feature-strip { display: flex; justify-content: center; gap: 24px; margin-top: 28px; }
+  .feature-item { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text3); }
+  .feature-item span:first-child { font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="login-container">
+  <div class="login-brand">
+    <div class="login-logo">Fleet<span>Flow</span></div>
+    <div class="login-tagline">Fleet & Logistics Management System</div>
+  </div>
+
+  <div class="login-card">
+    <div id="alertBox"></div>
+
+    <div class="role-select">
+      <div class="role-label">Select Your Role</div>
+      <div class="role-grid">
+        <div class="role-btn active" id="role-manager" onclick="selectRole('manager')">
+          <div class="r-icon">🛡️</div>
+          <div class="r-name">Fleet Manager</div>
+          <div class="r-desc">Full system access</div>
+        </div>
+        <div class="role-btn" id="role-dispatcher" onclick="selectRole('dispatcher')">
+          <div class="r-icon">📍</div>
+          <div class="r-name">Dispatcher</div>
+          <div class="r-desc">Trips & assignments</div>
+        </div>
+        <div class="role-btn" id="role-safety" onclick="selectRole('safety')">
+          <div class="r-icon">⚠️</div>
+          <div class="r-name">Safety Officer</div>
+          <div class="r-desc">Compliance & drivers</div>
+        </div>
+        <div class="role-btn" id="role-analyst" onclick="selectRole('analyst')">
+          <div class="r-icon">📊</div>
+          <div class="r-name">Financial Analyst</div>
+          <div class="r-desc">Reports & analytics</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="login-fields">
+      <div class="field">
+        <label>Email Address</label>
+        <input type="email" id="emailInput" value="manager@fleetflow.io" placeholder="you@company.com">
+      </div>
+      <div class="field">
+        <label>Password</label>
+        <input type="password" id="pwdInput" value="password" placeholder="Enter your password"
+               onkeydown="if(event.key==='Enter') doLogin()">
+      </div>
+    </div>
+
+    <button class="btn btn-primary btn-login" onclick="doLogin()">
+      Sign In → Dashboard
+    </button>
+
+    <div class="login-footer">
+      <a class="forgot-link" onclick="handleForgot()">Forgot password?</a>
+      &nbsp;·&nbsp; <span style="color:var(--text3)">Version 1.0.0</span>
+    </div>
+
+    <div class="demo-hint">
+      Demo credentials — Email: <strong><a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="01606f7841646c60686d2f626e6c">[email&#160;protected]</a></strong> · Password: <strong>password</strong>
+    </div>
+  </div>
+
+  <div class="feature-strip">
+    <div class="feature-item"><span>🔒</span> Role-Based Access</div>
+    <div class="feature-item"><span>⚡</span> Real-Time Updates</div>
+    <div class="feature-item"><span>📱</span> Mobile Ready</div>
+  </div>
+</div>
+
+<script data-cfasync="false" src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"></script><script src="shared.js"></script>
+<script>
+  let selectedRole = 'manager';
+  const roleEmails = {
+    manager: 'manager@fleetflow.io',
+    dispatcher: 'dispatcher@fleetflow.io',
+    safety: 'safety@fleetflow.io',
+    analyst: 'analyst@fleetflow.io'
+  };
+  const roleNames = {
+    manager: 'Fleet Manager',
+    dispatcher: 'Dispatcher',
+    safety: 'Safety Officer',
+    analyst: 'Financial Analyst'
+  };
+
+  function selectRole(role) {
+    selectedRole = role;
+    document.querySelectorAll('.role-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('role-' + role).classList.add('active');
+    document.getElementById('emailInput').value = roleEmails[role];
+  }
+
+  function showAlert(msg, type = 'error') {
+    const icons = { error:'⚠️', success:'✅', warn:'⚠️', info:'ℹ️' };
+    document.getElementById('alertBox').innerHTML =
+      `<div class="alert alert-${type}">${icons[type]} ${msg}</div>`;
+    if (type !== 'error') setTimeout(() => document.getElementById('alertBox').innerHTML = '', 3000);
+  }
+
+  function doLogin() {
+    const email = document.getElementById('emailInput').value.trim();
+    const pwd = document.getElementById('pwdInput').value;
+    if (!email) { showAlert('Please enter your email address.'); return; }
+    if (!pwd) { showAlert('Please enter your password.'); return; }
+    if (pwd.length < 4) { showAlert('Password must be at least 4 characters.'); return; }
+
+    // Simulate auth
+    const user = {
+      id: 'U001',
+      email,
+      role: selectedRole,
+      name: roleNames[selectedRole],
+      initials: roleNames[selectedRole].split(' ').map(w=>w[0]).join('')
+    };
+    FF.setUser(user);
+    showAlert('Login successful! Redirecting...', 'success');
+    setTimeout(() => { window.location.href = 'dashboard.html'; }, 800);
+  }
+
+  function handleForgot() {
+    const email = document.getElementById('emailInput').value.trim();
+    if (!email) { showAlert('Enter your email first to reset passwo

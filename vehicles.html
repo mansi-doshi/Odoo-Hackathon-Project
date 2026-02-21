@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FleetFlow — Vehicle Registry</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  .vehicle-cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px,1fr)); gap:16px; margin-bottom:24px; }
+  .v-card {
+    background:var(--surface); border:1px solid var(--border); border-radius:12px;
+    padding:20px; transition:border-color .2s, transform .2s; cursor:pointer;
+  }
+  .v-card:hover { border-color:var(--border2); transform:translateY(-2px); }
+  .v-card-head { display:flex; align-items:flex-start; justify-content:space-between; margin-bottom:14px; }
+  .v-type-badge { background:var(--surface2); border:1px solid var(--border); border-radius:6px; padding:4px 10px; font-size:11px; font-weight:700; color:var(--text2); text-transform:uppercase; letter-spacing:1px; }
+  .v-name { font-size:17px; font-weight:700; margin-bottom:3px; }
+  .v-plate { font-family:var(--font-mono); font-size:12px; color:var(--text3); }
+  .v-stats { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:14px 0; }
+  .v-stat { background:var(--surface2); border-radius:8px; padding:10px; }
+  .v-stat-lbl { font-size:9px; text-transform:uppercase; letter-spacing:2px; color:var(--text3); }
+  .v-stat-val { font-family:var(--font-display); font-size:20px; font-weight:800; color:var(--text); margin-top:2px; }
+  .view-toggle { display:flex; gap:4px; }
+  .view-btn { padding:6px 10px; border:1px solid var(--border); background:var(--surface2); border-radius:6px; cursor:pointer; font-size:14px; transition:all .15s; }
+  .view-btn.active { border-color:var(--accent); color:var(--accent); background:rgba(0,212,255,.08); }
+</style>
+</head>
+<body>
+<script src="shared.js"></script>
+<div class="layout">
+  <div class="main">
+    <div class="topbar">
+      <div class="topbar-title">🚛 Vehicle Registry</div>
+      <div class="topbar-actions">
+        <div class="view-toggle">
+          <div class="view-btn active" id="viewCard" onclick="setView('card')">⊞</div>
+          <div class="view-btn" id="viewTable" onclick="setView('table')">☰</div>
+        </div>
+        <button class="btn btn-primary btn-sm" onclick="openModal('modalAddVehicle')">+ Add Vehicle</button>
+      </div>
+    </div>
+
+    <div class="content">
+      <div id="pageAlert"></div>
+
+      <!-- Stats -->
+      <div class="stat-row" id="vehicleStats"></div>
+
+      <!-- Filters -->
+      <div class="filter-bar">
+        <input class="search-box" placeholder="🔍 Search by name or plate..." oninput="renderVehicles(this.value)">
+        <div class="filter-chip active" data-f="All" onclick="applyFilter(this)">All</div>
+        <div class="filter-chip" data-f="Available" onclick="applyFilter(this)">Available</div>
+        <div class="filter-chip" data-f="On Trip" onclick="applyFilter(this)">On Trip</div>
+        <div class="filter-chip" data-f="In Shop" onclick="applyFilter(this)">In Shop</div>
+        <div class="filter-chip" data-f="Retired" onclick="applyFilter(this)">Retired</div>
+        <div class="filter-chip" data-f="Truck" onclick="applyFilter(this)">🚛 Truck</div>
+        <div class="filter-chip" data-f="Van" onclick="applyFilter(this)">🚐 Van</div>
+        <div class="filter-chip" data-f="Bike" onclick="applyFilter(this)">🏍 Bike</div>
+      </div>
+
+      <!-- Card View -->
+      <div id="cardView" class="vehicle-cards"></div>
+
+      <!-- Table View -->
+      <div id="tableView" style="display:none">
+        <div class="card">
+          <table>
+            <thead><tr>
+              <th>Name / Model</th><th>License Plate</th><th>Type</th><th>Capacity</th>
+              <th>Odometer</th><th>Region</th><th>Acq. Cost</th><th>Status</th><th>Actions</th>
+            </tr></thead>
+            <tbody id="vehicleTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ADD VEHICLE MODAL -->
+<div class="modal-overlay" id="modalAddVehicle">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('modalAddVehicle')">✕</button>
+    <div class="modal-title">➕ Register New Vehicle</div>
+    <div id="addVAlert"></div>
+    <div class="form-grid form-grid-2" style="margin-bottom:20px">
+      <div class="field"><label>Name / Model *</label><input id="vName" placeholder="e.g. Tata Ace"></div>
+      <div class="field"><label>License Plate *</label><input id="vPlate" placeholder="MH 01 AB 1234"></div>
+      <div class="field"><label>Vehicle Type *</label>
+        <select id="vType"><option>Truck</option><option>Van</option><option>Bike</option></select>
+      </div>
+      <div class="field"><label>Max Capacity (kg) *</label><input type="number" id="vCap" placeholder="1000" min="1"></div>
+      <div class="field"><label>Acquisition Cost (₹)</label><input type="number" id="vAcq" placeholder="500000"></div>
+      <div class="field"><label>Current Odometer (km)</label><input type="number" id="vOdo" placeholder="0"></div>
+      <div class="field"><label>Region / Zone</label><input id="vRegion" placeholder="e.g. Mumbai North"></div>
+      <div class="field"><label>Year of Manufacture</label><input type="number" id="vYear" placeholder="2022"></div>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-secondary" onclick="closeModal('modalAddVehicle')">Cancel</button>
+      <button class="btn btn-primary" onclick="addVehicle()">🚛 Register Vehicle</button>
+    </div>
+  </div>
+</div>
+
+<!-- EDIT VEHICLE MODAL -->
+<div class="modal-overlay" id="modalEditVehicle">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('modalEditVehicle')">✕</button>
+    <div class="modal-title">✏️ Edit Vehicle</div>
+    <input type="hidden" id="editVId">
+    <div class="form-grid form-grid-2" style="margin-bottom:20px">
+      <div class="field"><label>Name / Model</label><input id="editVName"></div>
+      <div class="field"><label>License Plate</label><input id="editVPlate"></div>
+      <div class="field"><label>Type</label>
+        <select id="editVType"><option>Truck</option><option>Van</option><option>Bike</option></select>
+      </div>
+      <div class="field"><label>Capacity (kg)</label><input type="number" id="editVCap"></div>
+      <div class="field"><label>Acquisition Cost (₹)</label><input type="number" id="editVAcq"></div>
+      <div class="field"><label>Odometer (km)</label><input type="number" id="editVOdo"></div>
+      <div class="field"><label>Region</label><input id="editVRegion"></div>
+      <div class="field"><label>Revenue Earned (₹)</label><input type="number" id="editVRev"></div>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-secondary" onclick="closeModal('modalEditVehicle')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveEdit()">💾 Save Changes</button>
+    </div>
+  </div>
+</div>
+
+<script src="ui.js"></script>
+<script>
+  renderSidebar('vehicles');
+  let vFilter = 'All';
+  let viewMode = 'card';
+  let searchQ = '';
+
+  const typeColors = { Truck:'var(--orange)', Van:'var(--accent)', Bike:'var(--green)' };
+
+  function renderStats() {
+    const v = FF.state.vehicles;
+    document.getElementById('vehicleStats').innerHTML = `
+      <div class="stat-item"><div class="stat-val" style="color:var(--accent)">${v.length}</div><div class="stat-lbl">Total Vehicles</div></div>
+      <div class="stat-item"><div class="stat-val" style="color:var(--green)">${v.filter(x=>x.status==='Available').length}</div><div class="stat-lbl">Available</div></div>
+      <div class="stat-item"><div class="stat-val" style="color:var(--accent)">${v.filter(x=>x.status==='On Trip').length}</div><div class="stat-lbl">On Trip</div></div>
+      <div class="stat-item"><div class="stat-val" style="color:var(--orange)">${v.filter(x=>x.status==='In Shop').length}</div><div class="stat-lbl">In Shop</div></div>
+      <div class="stat-item"><div class="stat-val" style="color:var(--text3)">${v.filter(x=>x.status==='Retired').length}</div><div class="stat-lbl">Retired</div></div>
+    `;
+  }
+
+  function getFiltered(q = '') {
+    return FF.state.vehicles.filter(v => {
+      const matchFilter = vFilter === 'All' || v.status === vFilter || v.type === vFilter;
+      const matchSearch = !q || v.name.toLowerCase().includes(q.toLowerCase()) || v.plate.toLowerCase().includes(q.toLowerCase());
+      return matchFilter && matchSearch;
+    });
+  }
+
+  function renderVehicles(q = '') {
+    searchQ = q;
+    renderStats();
+    const list = getFiltered(q);
+    if (viewMode === 'card') renderCards(list);
+    else renderTable(list);
+  }
+
+  function renderCards(list) {
+    document.getElementById('cardView').innerHTML = list.length ? list.map(v => {
+      const tc = typeColors[v.type] || 'var(--text2)';
+      return `<div class="v-card" onclick="openEditModal('${v.id}')">
+        <div class="v-card-head">
+          <div>
+            <div class="v-name">${v.name}</div>
+            <div class="v-plate">${v.plate}</div>
+          </div>
+          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
+            <span class="v-type-badge" style="color:${tc}">${v.type}</span>
+            ${statusPill(v.status)}
+          </div>
+        </div>
+        <div class="v-stats">
+          <div class="v-stat"><div class="v-stat-lbl">Capacity</div><div class="v-stat-val">${v.capacity.toLocaleString()}<span style="font-size:13px;color:var(--text3)"> kg</span></div></div>
+          <div class="v-stat"><div class="v-stat-lbl">Odometer</div><div class="v-stat-val">${v.odo.toLocaleString()}<span style="font-size:13px;color:var(--text3)"> km</span></div></div>
+          <div class="v-stat"><div class="v-stat-lbl">Acq. Cost</div><div class="v-stat-val" style="font-size:15px">₹${(v.acqCost||0).toLocaleString()}</div></div>
+          <div class="v-stat"><div class="v-stat-lbl">Region</div><div class="v-stat-val" style="font-size:13px;color:var(--text2)">${v.region||'—'}</div></div>
+        </div>
+        <div class="action-row" onclick="event.stopPropagation()">
+          <button class="btn btn-secondary btn-sm" onclick="openEditModal('${v.id}')">✏️ Edit</button>
+          <button class="btn btn-${v.status==='Retired'?'success':'secondary'} btn-sm" onclick="toggleRetire('${v.id}')">
+            ${v.status==='Retired'?'♻️ Restore':'🔒 Retire'}
+          </button>
+          <button class="btn btn-danger btn-sm" onclick="deleteVehicle('${v.id}')">🗑</button>
+        </div>
+      </div>`;
+    }).join('') : `<div class="empty" style="grid-column:1/-1"><div class="empty-icon">🚛</div><div class="empty-text">No vehicles match your filter</div></div>`;
+  }
+
+  function renderTable(list) {
+    document.getElementById('vehicleTable').innerHTML = list.length ? list.map(v => `
+      <tr>
+        <td><strong>${v.name}</strong></td>
+        <td class="td-mono">${v.plate}</td>
+        <td><span style="color:${typeColors[v.type]};font-weight:600">${v.type}</span></td>
+        <td>${v.capacity.toLocaleString()} kg</td>
+        <td>${v.odo.toLocaleString()} km</td>
+        <td style="font-size:12px;color:var(--text2)">${v.region||'—'}</td>
+        <td>₹${(v.acqCost||0).toLocaleString()}</td>
+        <td>${statusPill(v.status)}</td>
+        <td>
+          <div class="action-row">
+            <button class="btn btn-secondary btn-sm" onclick="openEditModal('${v.id}')">Edit</button>
+            <button class="btn btn-secondary btn-sm" onclick="toggleRetire('${v.id}')">${v.status==='Retired'?'Restore':'Retire'}</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteVehicle('${v.id}')">Del</button>
+          </div>
+        </td>
+      </tr>
+    `).join('') : `<tr><td colspan="9"><div class="empty"><div class="empty-icon">🚛</div><div class="empty-text">No vehicles found</div></div></td></tr>`;
+  }
+
+  function setView(mode) {
+    viewMode = mode;
+    document.getElementById('cardView').style.display = mode === 'card' ? '' : 'none';
+    document.getElementById('tableView').style.display = mode === 'table' ? '' : 'none';
+    document.getElementById('viewCard').classList.toggle('active', mode === 'card');
+    document.getElementById('viewTable').classList.toggle('active', mode === 'table');
+    renderVehicles(searchQ);
+  }
+
+  function applyFilter(el) {
+    vFilter = el.dataset.f;
+    document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+    el.classList.add('active');
+    renderVehicles(searchQ);
+  }
+
+  function addVehicle() {
+    const name = document.getElementById('vName').value.trim();
+    const plate = document.getElementById('vPlate').value.trim().toUpperCase();
+    const type = document.getElementById('vType').value;
+    const cap = parseFloat(document.getElementById('vCap').value);
+    const acq = parseFloat(document.getElementById('vAcq').value) || 0;
+    const odo = parseFloat(document.getElementById('vOdo').value) || 0;
+    const region = document.getElementById('vRegion').value.trim();
+    if (!name || !plate || !cap) { showAlert('addVAlert','Please fill in Name, Plate, and Capacity.'); return; }
+    if (FF.state.vehicles.find(v => v.plate === plate)) { showAlert('addVAlert','A vehicle with this plate already exists.'); return; }
+
+    const v = { id: FF.uid('V'), name, plate, type, capacity: cap, odo, status:'Available', region, acqCost: acq, revenue: 0 };
+    FF.state.vehicles.push(v);
+    FF.save();
+    FF.addActivity(`${name} registered`, `Plate: ${plate}`, 'done');
+    closeModal('modalAddVehicle');
+    renderVehicles(searchQ);
+    ['vName','vPlate','vCap','vAcq','vOdo','vRegion','vYear'].forEach(id => { const el = document.getElementById(id); if(el) el.value = ''; });
+    showAlert('pageAlert', `✅ ${name} successfully registered!`, 'success');
+  }
+
+  function openEditModal(id) {
+    const v = FF.state.vehicles.find(v => v.id === id);
+    if (!v) return;
+    document.getElementById('editVId').value = v.id;
+    document.getElementById('editVName').value = v.name;
+    document.getElementById('editVPlate').value = v.plate;
+    document.getElementById('editVType').value = v.type;
+    document.getElementById('editVCap').value = v.capacity;
+    document.getElementById('editVAcq').value = v.acqCost || 0;
+    document.getElementById('editVOdo').value = v.odo;
+    document.getElementById('editVRegion').value = v.region || '';
+    document.getElementById('editVRev').value = v.revenue || 0;
+    openModal('modalEditVehicle');
+  }
+
+  function saveEdit() {
+    const id = document.getElementById('editVId').value;
+    const v = FF.state.vehicles.find(v => v.id === id);
+    if (!v) return;
+    v.name = document.getElementById('editVName').value.trim() || v.name;
+    v.plate = document.getElementById('editVPlate').value.trim() || v.plate;
+    v.type = document.getElementById('editVType').value;
+    v.capacity = parseFloat(document.getElementById('editVCap').value) || v.capacity;
+    v.acqCost = parseFloat(document.getElementById('editVAcq').value) || 0;
+    v.odo = parseFloat(document.getElementById('editVOdo').value) || v.odo;
+    v.region = document.getElementById('editVRegion').value.trim();
+    v.revenue = parseFloat(document.getElementById('editVRev').value) || 0;
+    FF.save();
+    closeModal('modalEditVehicle');
+    renderVehicles(searchQ);
+    showAlert('pageAlert', '✅ Vehicle updated!', 'success');
+  }
+
+  function toggleRetire(id) {
+    const v = FF.state.vehicles.find(v => v.id === id);
+    if (!v) return;
+    if (v.status === 'On Trip') { showAlert('pageAlert','Cannot retire — vehicle is currently on a trip.'); return; }
+    v.status = v.status === 'Retired' ? 'Available' : 'Retired';
+    FF.save();
+    renderVehicles(searchQ);
+    showAlert('pageAlert', `✅ ${v.name} ${v.status === 'Retired' ? 'retired' : 'restored to Available'}.`, 'success');
+  }
+
+  function deleteVehicle(id) {
+    if (!confirm('Delete this vehicle? This cannot be undone.')) return;
+    FF.state.vehicles = FF.state.vehicles.filter(v => v.id !== id);
+    FF.save();
+    renderVehicles(searchQ);
+    showAlert('pageAlert', '✅ Vehicle removed.', 'success');
+  }
+
+  renderVehicles();
+</script>
+</body>
+</html>

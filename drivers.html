@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FleetFlow — Driver Profiles</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  .driver-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+    padding: 22px; transition: border-color .2s, transform .2s;
+    display: flex; flex-direction: column; gap: 14px;
+    position: relative; overflow: hidden;
+  }
+  .driver-card::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+  }
+  .driver-card.active::before { background: var(--green); }
+  .driver-card.off::before { background: var(--text3); }
+  .driver-card.suspended::before { background: var(--red); }
+  .driver-card:hover { border-color: var(--border2); transform: translateY(-2px); }
+
+  .driver-avatar-lg {
+    width: 52px; height: 52px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--font-display); font-size: 22px; font-weight: 800;
+    color: #000; flex-shrink: 0;
+  }
+  .driver-head { display: flex; align-items: flex-start; gap: 13px; }
+  .driver-head-info .d-name { font-size: 17px; font-weight: 700; }
+  .driver-head-info .d-id { font-family: var(--font-mono); font-size: 11px; color: var(--text3); }
+  .driver-head-info .d-phone { font-size: 12px; color: var(--text2); margin-top: 2px; }
+
+  .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .info-cell { background: var(--surface2); border-radius: 8px; padding: 8px 10px; }
+  .info-cell-lbl { font-size: 9px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--text3); }
+  .info-cell-val { font-size: 12px; font-weight: 600; color: var(--text); margin-top: 2px; }
+
+  .score-section { display: flex; gap: 12px; align-items: center; }
+  .big-score {
+    width: 56px; height: 56px; border-radius: 50%; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--font-display); font-size: 20px; font-weight: 800;
+    border: 3px solid; position: relative;
+  }
+  .score-details { flex: 1; }
+  .score-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .score-row-lbl { font-size: 11px; color: var(--text3); width: 110px; flex-shrink: 0; }
+
+  .expiry-badge {
+    padding: 5px 10px; border-radius: 6px; font-size: 11px; font-weight: 700;
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .expiry-ok { background: rgba(0,230,118,.1); color: var(--green); border: 1px solid rgba(0,230,118,.2); }
+  .expiry-warn { background: rgba(255,215,64,.1); color: var(--yellow); border: 1px solid rgba(255,215,64,.2); }
+  .expiry-expired { background: rgba(255,82,82,.1); color: var(--red); border: 1px solid rgba(255,82,82,.2); animation: blink .8s step-end infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.5} }
+
+  .driver-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+  .avatar-colors { }
+</style>
+</head>
+<body>
+<script src="shared.js"></script>
+<div class="layout">
+  <div class="main">
+    <div class="topbar">
+      <div class="topbar-title">👤 Driver Performance & Safety</div>
+      <div class="topbar-actions">
+        <button class="btn btn-primary" onclick="openModal('modalAddDriver')">+ Add Driver</button>
+      </div>
+    </div>
+
+    <div class="content">
+      <div id="pageAlert"></div>
+
+      <!-- Stats -->
+      <div class="stat-row" id="driverStats"></div>
+
+      <!-- Filters -->
+      <div class="filter-bar">
+        <input class="search-box" placeholder="🔍 Search driver name or ID..." oninput="renderDrivers(this.value)">
+        <div class="filter-chip active" data-f="All" onclick="applyFilter(this)">All</div>
+        <div class="filter-chip" data-f="On Duty" onclick="applyFilter(this)">🟢 On Duty</div>
+        <div class="filter-chip" data-f="Off Duty" onclick="applyFilter(this)">⚫ Off Duty</div>
+        <div class="filter-chip" data-f="Suspended" onclick="applyFilter(this)">🔴 Suspended</div>
+        <div class="filter-chip" data-f="expired" onclick="applyFilter(this)">⚠️ License Expired</div>
+      </div>
+
+      <!-- Driver Cards Grid -->
+      <div id="driverGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:18px"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ADD DRIVER MODAL -->
+<div class="modal-overlay" id="modalAddDriver">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('modalAddDriver')">✕</button>
+    <div class="modal-title">👤 Add Driver Profile</div>
+    <div id="driverAlert"></div>
+    <div class="form-grid form-grid-2" style="margin-bottom:20px">
+      <div class="field"><label>Full Name *</label><input id="dName" placeholder="e.g. Ravi Sharma"></div>
+      <div class="field"><label>Phone *</label><input id="dPhone" placeholder="+91 98765 43210"></div>
+      <div class="field"><label>License Number *</label><input id="dLic" placeholder="MH012023001234"></div>
+      <div class="field"><label>License Expiry *</label><input type="date" id="dExpiry"></div>
+      <div class="field"><label>License Category *</label>
+        <select id="dCat">
+          <option>Heavy (Truck)</option>
+          <option>Light (Van)</option>
+          <option>Two-Wheeler (Bike)</option>
+          <option>Heavy + Light</option>
+        </select>
+      </div>
+      <div class="field"><label>Initial Safety Score (0-100)</label>
+        <input type="number" id="dScore" placeholder="80" min="0" max="100">
+      </div>
+      <div class="field"><label>Employee ID</label><input id="dEmpId" placeholder="EMP001"></div>
+      <div class="field"><label>Joining Date</label><input type="date" id="dJoin"></div>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-secondary" onclick="closeModal('modalAddDriver')">Cancel</button>
+      <button class="btn btn-primary" onclick="addDriver()">👤 Add Driver</button>
+    </div>
+  </div>
+</div>
+
+<!-- EDIT SCORE MODAL -->
+<div class="modal-overlay" id="modalEditScore">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('modalEditScore')">✕</button>
+    <div class="modal-title">⭐ Update Safety Score</div>
+    <input type="hidden" id="editScoreId">
+    <div id="editScoreInfo" style="margin-bottom:16px"></div>
+    <div class="field" style="margin-bottom:20px">
+      <label>New Safety Score (0-100)</label>
+      <input type="number" id="editScoreVal" min="0" max="100">
+      <div style="margin-top:6px;font-size:12px;color:var(--text3)">
+        90+ = Excellent · 70-89 = Good · 50-69 = Average · Below 50 = Poor
+      </div>
+    </div>
+    <div class="field" style="margin-bottom:20px">
+      <label>Reason / Notes</label>
+      <input id="editScoreNote" placeholder="e.g. Safe driving record this month">
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-secondary" onclick="closeModal('modalEditScore')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveScore()">💾 Update Score</button>
+    </div>
+  </div>
+</div>
+
+<script src="ui.js"></script>
+<script>
+  renderSidebar('drivers');
+  let dFilter = 'All';
+  const avatarColors = ['#00d4ff','#ff6b35','#00e676','#ffd740','#bb86fc','#ff5252','#0099cc','#ff9800'];
+
+  function renderStats() {
+    const drivers = FF.state.drivers;
+    const expired = drivers.filter(d => new Date(d.expiry) < new Date()).length;
+    document.getElementById('driverStats').innerHTML = `
+      <div class="stat-item"><div class="stat-val" style="color:var(--accent)">${drivers.length}</div><div class="stat-lbl">Total Drivers</div></div>
+      <div class="stat-item"><div class="stat-val" style="color:var(--green)">${drivers.filter(d=>d.status==='On Duty').length}</div><div class="stat-lbl">On Duty</div></div>
+      <div class="stat-item"><div class="stat-val" style="color:var(--text3)">${drivers.filter(d=>d.status==='Off Duty').length}</div><div class="stat-lbl">Off Duty</div></div>
+      <div class="stat-item"><div class="stat-val" style="color:var(--red)">${drivers.filter(d=>d.status==='Suspended').length}</div><div class="stat-lbl">Suspended</div></div>
+      <div class="stat-item"><div class="stat-val" style="color:var(--orange)">${expired}</div><div class="stat-lbl">License Expired</div></div>
+      <div class="stat-item"><div class="stat-val" style="color:var(--yellow)">${Math.round(drivers.reduce((s,d)=>s+d.score,0)/Math.max(drivers.length,1))}</div><div class="stat-lbl">Avg Safety Score</div></div>
+    `;
+  }
+
+  function renderDrivers(q='') {
+    renderStats();
+    const now = new Date();
+    const list = FF.state.drivers.filter(d => {
+      if (dFilter === 'expired') return new Date(d.expiry) < now;
+      if (dFilter !== 'All') return d.status === dFilter;
+      return true;
+    }).filter(d => !q || d.name.toLowerCase().includes(q.toLowerCase()) || d.id.toLowerCase().includes(q.toLowerCase()));
+
+    document.getElementById('driverGrid').innerHTML = list.length ? list.map((d, i) => {
+      const color = avatarColors[i % avatarColors.length];
+      const expDate = new Date(d.expiry);
+      const daysLeft = Math.ceil((expDate - now) / 86400000);
+      const isExpired = daysLeft < 0;
+      const isWarn = !isExpired && daysLeft < 60;
+
+      const expiryBadge = isExpired
+        ? `<span class="expiry-badge expiry-expired">⚠️ EXPIRED ${Math.abs(daysLeft)}d ago</span>`
+        : isWarn
+        ? `<span class="expiry-badge expiry-warn">⏰ Expires in ${daysLeft} days</span>`
+        : `<span class="expiry-badge expiry-ok">✅ Valid (${daysLeft}d left)</span>`;
+
+      const scoreColor = d.score >= 90 ? 'var(--green)' : d.score >= 70 ? 'var(--yellow)' : d.score >= 50 ? 'var(--orange)' : 'var(--red)';
+      const scoreLabel = d.score >= 90 ? 'Excellent' : d.score >= 70 ? 'Good' : d.score >= 50 ? 'Average' : 'Poor';
+      const rate = d.trips ? Math.round((d.completed / d.trips) * 100) : 100;
+
+      const statusClass = d.status === 'On Duty' ? 'active' : d.status === 'Suspended' ? 'suspended' : 'off';
+
+      const activeTrip = FF.state.trips.find(t => t.driverId === d.id && t.status === 'Dispatched');
+
+      return `<div class="driver-card ${statusClass}">
+        <div class="driver-head">
+          <div class="driver-avatar-lg" style="background:${color}">${d.name[0]}</div>
+          <div class="driver-head-info" style="flex:1">
+            <div class="d-name">${d.name}</div>
+            <div class="d-id">${d.id}${d.empId?' · '+d.empId:''}</div>
+            <div class="d-phone">${d.phone||'—'}</div>
+          </div>
+          ${statusPill(d.status)}
+        </div>
+
+        ${activeTrip ? `<div class="alert alert-info" style="margin:0;padding:8px 12px;font-size:12px">
+          🚛 Currently on Trip ${activeTrip.id}: ${activeTrip.from} → ${activeTrip.to}
+        </div>` : ''}
+
+        <div class="info-grid">
+          <div class="info-cell">
+            <div class="info-cell-lbl">License No.</div>
+            <div class="info-cell-val" style="font-family:var(--font-mono);font-size:11px">${d.lic}</div>
+          </div>
+          <div class="info-cell">
+            <div class="info-cell-lbl">Category</div>
+            <div class="info-cell-val">${d.cat}</div>
+          </div>
+          <div class="info-cell">
+            <div class="info-cell-lbl">Trips Total</div>
+            <div class="info-cell-val">${d.trips} (${d.completed} completed)</div>
+          </div>
+          <div class="info-cell">
+            <div class="info-cell-lbl">Completion Rate</div>
+            <div class="info-cell-val" style="color:var(--accent)">${rate}%</div>
+          </div>
+        </div>
+
+        <!-- License expiry -->
+        <div>
+          <div style="font-size:10px;text-transform:uppercase;letter-spacing:1.5px;color:var(--text3);margin-bottom:6px">License Expiry: ${d.expiry}</div>
+          ${expiryBadge}
+        </div>
+
+        <!-- Safety Score -->
+        <div class="score-section">
+          <div class="big-score" style="border-color:${scoreColor};color:${scoreColor}">${d.score}</div>
+          <div class="score-details">
+            <div style="font-size:11px;color:var(--text3);margin-bottom:8px">Safety Score · <strong style="color:${scoreColor}">${scoreLabel}</strong></div>
+            <div class="score-row">
+              <span class="score-row-lbl">Safety</span>
+              <div class="progress-bar" style="flex:1;height:5px">
+                <div class="progress-fill" style="width:${d.score}%;background:${scoreColor}"></div>
+              </div>
+            </div>
+            <div class="score-row">
+              <span class="score-row-lbl">Trip Completion</span>
+              <div class="progress-bar" style="flex:1;height:5px">
+                <div class="progress-fill" style="width:${rate}%;background:var(--accent)"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Actions -->
+        <div class="driver-actions">
+          ${d.status !== 'Suspended' ? `
+            <button class="btn btn-secondary btn-sm" onclick="setStatus('${d.id}','${d.status==='On Duty'?'Off Duty':'On Duty'}')">
+              ${d.status==='On Duty'?'Set Off Duty':'Set On Duty'}
+            </button>` : ''}
+          <button class="btn btn-${d.status==='Suspended'?'success':'danger'} btn-sm"
+            onclick="setStatus('${d.id}','${d.status==='Suspended'?'Off Duty':'Suspended'}')">
+            ${d.status==='Suspended'?'♻️ Reinstate':'🔒 Suspend'}
+          </button>
+          <button class="btn btn-secondary btn-sm" onclick="openScoreModal('${d.id}')">⭐ Score</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteDriver('${d.id}')">🗑</button>
+        </div>
+      </div>`;
+    }).join('') : `<div class="empty" style="grid-column:1/-1"><div class="empty-icon">👤</div><div class="empty-text">No drivers match filter</div></div>`;
+  }
+
+  function applyFilter(el) {
+    dFilter = el.dataset.f;
+    document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+    el.classList.add('active');
+    renderDrivers();
+  }
+
+  function addDriver() {
+    const name = document.getElementById('dName').value.trim();
+    const phone = document.getElementById('dPhone').value.trim();
+    const lic = document.getElementById('dLic').value.trim();
+    const expiry = document.getElementById('dExpiry').value;
+    const cat = document.getElementById('dCat').value;
+    const score = parseInt(document.getElementById('dScore').value) || 80;
+    const empId = document.getElementById('dEmpId').value.trim();
+
+    if (!name || !lic || !expiry) { showAlert('driverAlert','⚠️ Please fill Name, License No., and Expiry.'); return; }
+    if (score < 0 || score > 100) { showAlert('driverAlert','⚠️ Score must be between 0 and 100.'); return; }
+
+    FF.state.drivers.push({
+      id: FF.uid('D'), name, phone, lic, expiry, cat, score, status:'Off Duty',
+      trips:0, completed:0, empId
+    });
+    FF.save();
+    FF.addActivity(`Driver ${name} added`, `License: ${lic}`, 'done');
+    closeModal('modalAddDriver');
+    renderDrivers();
+    showAlert('pageAlert', `✅ ${name} added to the roster.`, 'success');
+    ['dName','dPhone','dLic','dScore','dEmpId'].forEach(id => { const el=document.getElementById(id); if(el) el.value=''; });
+  }
+
+  function setStatus(id, status) {
+    const d = FF.state.drivers.find(d => d.id === id);
+    if (!d) return;
+    if (d.status === 'On Duty' && status === 'Suspended') {
+      const onTrip = FF.state.trips.find(t => t.driverId === id && t.status === 'Dispatched');
+      if (onTrip) { showAlert('pageAlert','⚠️ Cannot suspend — driver is currently on an active trip.'); return; }
+    }
+    d.status = status;
+    FF.save();
+    renderDrivers();
+    showAlert('pageAlert', `✅ ${d.name} status updated to ${status}.`, 'success');
+  }
+
+  function openScoreModal(id) {
+    const d = FF.state.drivers.find(d => d.id === id);
+    if (!d) return;
+    document.getElementById('editScoreId').value = id;
+    document.getElementById('editScoreInfo').innerHTML = `<div style="font-size:14px;font-weight:600">${d.name} · Current Score: <strong style="color:var(--accent)">${d.score}</strong></div>`;
+    document.getElementById('editScoreVal').value = d.score;
+    document.getElementById('editScoreNote').value = '';
+    openModal('modalEditScore');
+  }
+
+  function saveScore() {
+    const id = document.getElementById('editScoreId').value;
+    const score = parseInt(document.getElementById('editScoreVal').value);
+    if (isNaN(score) || score < 0 || score > 100) { alert('Score must be 0-100'); return; }
+    const d = FF.state.drivers.find(d => d.id === id);
+    if (d) { d.score = score; FF.save(); }
+    closeModal('modalEditScore');
+    renderDrivers();
+    showAlert('pageAlert', `✅ Safety score updated to ${score}.`, 'success');
+  }
+
+  function deleteDriver(id) {
+    const d = FF.state.drivers.find(d => d.id === id);
+    if (!d) return;
+    if (!confirm(`Delete driver ${d.name}? This cannot be undone.`)) return;
+    FF.state.drivers = FF.state.drivers.filter(d => d.id !== id);
+    FF.save();
+    renderDrivers();
+    showAlert('pageAlert', '✅ Driver removed.', 'success');
+  }
+
+  renderDrivers();
+</script>
+</body>
+</html>
